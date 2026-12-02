@@ -1,0 +1,248 @@
+{
+  "name": "oxc",
+  "displayName": "Oxc",
+  "version": "0.1.0",
+  "description": "Oxfmt formatting and Oxlint diagnostics for frontend projects",
+  "mayoi": ">=0.23.3",
+  "main": "main.js",
+  "activation": [
+    "onLanguage:json",
+    "onLanguage:jsonc",
+    "onLanguage:json5",
+    "onLanguage:javascript",
+    "onLanguage:typescript",
+    "onLanguage:react",
+    "onLanguage:css",
+    "onLanguage:scss",
+    "onLanguage:less",
+    "onLanguage:html",
+    "onLanguage:angular2",
+    "onLanguage:vue",
+    "onLanguage:graphql",
+    "onLanguage:yaml",
+    "onLanguage:markdown",
+    "onLanguage:mdx",
+    "onLanguage:handlebars",
+    "onLanguage:mjml",
+    "onLanguage:toml",
+    "onLanguage:svelte",
+    "onLanguage:astro"
+  ],
+  "contributes": {
+    "formatters": [
+      {
+        "id": "oxc.format",
+        "languages": [
+          "json",
+          "jsonc",
+          "json5",
+          "javascript",
+          "typescript",
+          "react",
+          "css",
+          "scss",
+          "less",
+          "html",
+          "angular2",
+          "vue",
+          "graphql",
+          "yaml",
+          "markdown",
+          "mdx",
+          "handlebars",
+          "mjml",
+          "toml"
+        ]
+      }
+    ],
+    "settings": {
+      "oxfmtPath": {
+        "type": "string",
+        "default": "",
+        "description": "Executable override for oxfmt. Leave empty to prefer the project version, then PATH."
+      },
+      "oxfmtArgs": {
+        "type": "array",
+        "default": [],
+        "description": "Additional Oxfmt arguments, such as --config and .oxfmtrc.json."
+      },
+      "oxlintPath": {
+        "type": "string",
+        "default": "",
+        "description": "Executable override for oxlint. Leave empty to prefer the project version, then PATH."
+      },
+      "oxlintArgs": {
+        "type": "array",
+        "default": [],
+        "description": "Additional Oxlint arguments, such as --config and .oxlintrc.json."
+      },
+      "lintEnabled": {
+        "type": "boolean",
+        "default": true,
+        "description": "Check saved JavaScript, TypeScript, Vue, Svelte and Astro files when opened or saved."
+      }
+    },
+    "languages": [
+      {
+        "id": "css",
+        "lexer": "css",
+        "extensions": [".wxss", ".pcss", ".postcss"]
+      },
+      {
+        "id": "less",
+        "lexer": "css",
+        "extensions": [".less"]
+      },
+      {
+        "id": "graphql",
+        "lexer": "graphql",
+        "extensions": [".gql"]
+      },
+      {
+        "id": "html",
+        "lexer": "html",
+        "extensions": [".hta", ".xht"]
+      },
+      {
+        "id": "mjml",
+        "lexer": "html",
+        "extensions": [".mjml"]
+      },
+      {
+        "id": "javascript",
+        "lexer": "javascript",
+        "extensions": [
+          "._js",
+          ".bones",
+          ".es6",
+          ".gs",
+          ".jake",
+          ".javascript",
+          ".jsb",
+          ".jscad",
+          ".jsfl",
+          ".jslib",
+          ".jspre",
+          ".jss",
+          ".njs",
+          ".pac",
+          ".sjs",
+          ".ssjs",
+          ".xsjs",
+          ".xsjslib"
+        ],
+        "filenames": ["Jakefile"]
+      },
+      {
+        "id": "json",
+        "lexer": "json",
+        "extensions": [
+          ".importmap",
+          ".4DForm",
+          ".4DProject",
+          ".geojson",
+          ".gltf",
+          ".har",
+          ".ice",
+          ".JSON-tmLanguage",
+          ".mcmeta",
+          ".sarif",
+          ".tact",
+          ".tfstate",
+          ".topojson",
+          ".webapp",
+          ".webmanifest",
+          ".yy",
+          ".yyp"
+        ],
+        "filenames": [
+          ".all-contributorsrc",
+          ".arcconfig",
+          ".auto-changelog",
+          ".c8rc",
+          ".htmlhintrc",
+          ".imgbotconfig",
+          ".nycrc",
+          ".tern-config",
+          ".tern-project",
+          ".watchmanconfig",
+          ".babelrc",
+          ".jscsrc",
+          ".jshintrc",
+          ".jslintrc",
+          ".swcrc"
+        ]
+      },
+      {
+        "id": "jsonc",
+        "lexer": "json",
+        "extensions": [
+          ".code-snippets",
+          ".code-workspace",
+          ".sublime-build",
+          ".sublime-color-scheme",
+          ".sublime-commands",
+          ".sublime-completions",
+          ".sublime-keymap",
+          ".sublime-macro",
+          ".sublime-menu",
+          ".sublime-mousemap",
+          ".sublime-project",
+          ".sublime-settings",
+          ".sublime-theme",
+          ".sublime-workspace",
+          ".sublime_metrics",
+          ".sublime_session"
+        ]
+      },
+      {
+        "id": "markdown",
+        "lexer": "markdown",
+        "extensions": [
+          ".livemd",
+          ".mdown",
+          ".mdwn",
+          ".mkdn",
+          ".mkdown",
+          ".ronn",
+          ".workbook"
+        ],
+        "filenames": ["contents.lr", "README"]
+      },
+      {
+        "id": "mdx",
+        "lexer": "markdown",
+        "extensions": [".mdx"]
+      },
+      {
+        "id": "yaml",
+        "lexer": "yaml",
+        "extensions": [
+          ".mir",
+          ".reek",
+          ".rviz",
+          ".sublime-syntax",
+          ".syntax",
+          ".yaml-tmlanguage"
+        ],
+        "filenames": [
+          ".clang-format",
+          ".clang-tidy",
+          ".clangd",
+          ".gemrc",
+          "CITATION.cff",
+          "glide.lock",
+          "pixi.lock",
+          ".prettierrc",
+          ".stylelintrc",
+          ".lintstagedrc"
+        ]
+      },
+      {
+        "id": "astro",
+        "extensions": [".astro"],
+        "lexer": "html"
+      }
+    ]
+  }
+}

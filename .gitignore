@@ -1,0 +1,70 @@
+# Dependencies and generated output
+node_modules/
+.pnpm-store/
+.npm/
+.cache/
+/build/
+/dist/
+/*.tgz
+*.tsbuildinfo
+
+# Local notes, experiments, and verification output
+/.local/
+coverage/
+.nyc_output/
+*.lcov
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Local environment settings
+/.env
+/.env.*
+!/.env.example
+!/.env.*.example
+
+# Editor and backup files
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/*.code-snippets
+*.swp
+*.swo
+*~
+*.bak
+*.orig
+*.tmp
+*.temp
+.#*
+\#*\#
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+.AppleDB
+.AppleDesktop
+._*
+.Spotlight-V100/
+.Trashes/
+.fseventsd/
+.TemporaryItems/
+.VolumeIcon.icns
+.apdisk
+Network Trash Folder/
+Temporary Items/
+
+# Windows and Linux desktop metadata
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+Desktop.ini
+$RECYCLE.BIN/
+.directory
+.nfs*
