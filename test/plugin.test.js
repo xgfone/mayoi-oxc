@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -194,6 +201,7 @@ test(
   async () => {
     const directory = await mkdtemp(join(tmpdir(), "mayoi-oxc-test-"));
     await mkdir(join(directory, "node_modules/.bin"), { recursive: true });
+    await writeFile(join(directory, "package.json"), "{}");
     await symlink(
       process.env.MAYOI_OXFMT,
       join(directory, "node_modules/.bin/oxfmt"),
@@ -225,7 +233,17 @@ test(
       });
     const host = await loadPlugin(root, {
       run: execute,
-      workspace: { root: async () => directory },
+      workspace: {
+        stat: async (filename) => {
+          try {
+            return { isDir: (await stat(filename)).isDirectory() };
+          } catch (error) {
+            if (error.code === "ENOENT") return null;
+            throw error;
+          }
+        },
+        readFile: (filename) => readFile(filename, "utf8"),
+      },
     });
     const cases = {
       "a.js": ["javascript", 'export const value="hello";'],
@@ -342,14 +360,17 @@ test("tool discovery prefers the project, then PATH, with explicit overrides", a
   for (const tool of ["oxfmt", "oxlint"]) {
     await t.test(tool, async () => {
       let installed = { isDir: false };
-      let cwd = "/project";
       const lookedUp = [];
       const host = await loadPlugin(root, {
         workspace: {
-          root: async () => cwd,
           stat: async (filename) => {
-            lookedUp.push(filename);
-            return installed;
+            if (filename.endsWith(`/node_modules/.bin/${tool}`)) {
+              lookedUp.push(filename);
+              return installed;
+            }
+            return filename === "/project/package.json"
+              ? { isDir: false }
+              : null;
           },
         },
         run: async () => ({
@@ -384,11 +405,324 @@ test("tool discovery prefers the project, then PATH, with explicit overrides", a
       assert.equal(lookedUp.length, before);
 
       host.values[`${tool}Path`] = "";
-      cwd = "";
+      installed = null;
+      document.path = "/loose/a.ts";
       await invoke();
       assert.equal(host.calls.at(-1)[0], tool);
-      assert.equal(lookedUp.length, before);
+      assert.equal(host.calls.at(-1)[2].cwd, "/loose");
+      assert.equal(lookedUp.at(-1), `/loose/node_modules/.bin/${tool}`);
       assert.deepEqual(host.errors, []);
     });
   }
+});
+
+test("project overrides stay with their documents during concurrent formatting", async () => {
+  const host = await loadPlugin(root);
+  host.files.clear();
+  host.values.oxfmtPath = "/user/oxfmt";
+  host.values.oxfmtArgs = ["--user-option"];
+  const a = "/projects/first app";
+  const b = "/projects/second app";
+  host.files.set(
+    `${a}/.mayoi/settings.json`,
+    JSON.stringify({
+      plugins: {
+        oxc: {
+          oxfmtPath: "./tools/custom formatter",
+          oxfmtArgs: ["--config", "a rules.json"],
+        },
+      },
+    }),
+  );
+  host.files.set(
+    `${b}/.mayoi/settings.json`,
+    JSON.stringify({
+      plugins: { oxc: { oxfmtPath: "", oxfmtArgs: [] } },
+    }),
+  );
+  host.files.set(`${b}/node_modules/.bin/oxfmt`, "");
+  const first = documentFor(`${a}/src/a.ts`, "first buffer");
+  const second = documentFor(`${b}/src/b.ts`, "second buffer");
+  second.ref.windowId = 2;
+  await Promise.all(
+    [first, second].map((document) =>
+      host.formatters.get("oxc.format")(document),
+    ),
+  );
+  const callA = host.calls.find(([, , options]) => options.cwd === a);
+  const callB = host.calls.find(([, , options]) => options.cwd === b);
+  assert.equal(callA[0], "./tools/custom formatter");
+  assert.deepEqual(Array.from(callA[1]), [
+    "--config",
+    "a rules.json",
+    "--stdin-filepath",
+    first.path,
+  ]);
+  assert.equal(callA[2].input, "first buffer");
+  assert.equal(callB[0], "./node_modules/.bin/oxfmt");
+  assert.deepEqual(Array.from(callB[1]), ["--stdin-filepath", second.path]);
+  assert.equal(callB[2].input, "second buffer");
+  assert.equal(host.values.oxfmtPath, "/user/oxfmt");
+  assert.deepEqual(host.values.oxfmtArgs, ["--user-option"]);
+
+  host.files.set(
+    `${a}/.mayoi/settings.json`,
+    JSON.stringify({
+      plugins: { oxc: { oxfmtArgs: ["--updated"] } },
+    }),
+  );
+  await host.formatters.get("oxc.format")(first);
+  assert.equal(host.calls.at(-1)[0], "/user/oxfmt");
+  assert.equal(host.calls.at(-1)[1][0], "--updated");
+});
+
+test("project lookup honors settings, packages, repositories and path boundaries", async (t) => {
+  const cases = [
+    {
+      name: "workspace settings above a nested package",
+      file: "/repo/packages/app/src/a.ts",
+      markers: [
+        "/repo/.mayoi/settings.json",
+        "/repo/packages/app/package.json",
+      ],
+      cwd: "/repo",
+    },
+    {
+      name: "nearest project settings",
+      file: "/repo/app/src/a.ts",
+      markers: ["/repo/.mayoi/settings.json", "/repo/app/.mayoi/settings.json"],
+      cwd: "/repo/app",
+    },
+    {
+      name: "nearest package without project settings",
+      file: "/repo/app/src/a.ts",
+      markers: ["/repo/package.json", "/repo/app/package.json", "/repo/.git"],
+      cwd: "/repo/app",
+    },
+    {
+      name: "repository boundary excludes parent preferences",
+      file: "/repo/src/a.ts",
+      markers: ["/repo/.git", "/.mayoi/settings.json"],
+      cwd: "/repo",
+    },
+    {
+      name: "standalone file",
+      file: "/scratch/src/a.ts",
+      markers: [],
+      cwd: "/scratch/src",
+    },
+    { name: "filesystem root", file: "/a.ts", markers: [], cwd: "/" },
+    {
+      name: "Windows drive",
+      file: "C:\\repo\\src\\a.ts",
+      markers: ["C:/repo/package.json"],
+      cwd: "C:/repo",
+    },
+    {
+      name: "Windows drive root",
+      file: "C:\\a.ts",
+      markers: [],
+      cwd: "C:/",
+    },
+    {
+      name: "UNC share",
+      file: "\\\\server\\share\\src\\a.ts",
+      markers: [],
+      cwd: "//server/share/src",
+    },
+    {
+      name: "SSH host",
+      file: "/ssh:other/repo/src/a.ts",
+      markers: ["/ssh:other/repo/.mayoi/settings.json"],
+      cwd: "/ssh:other/repo",
+    },
+    {
+      name: "WSL distribution",
+      file: "/wsl:Ubuntu/repo/src/a.ts",
+      markers: ["/wsl:Ubuntu/repo/package.json"],
+      cwd: "/wsl:Ubuntu/repo",
+    },
+  ];
+  for (const { name, file, markers, cwd } of cases) {
+    await t.test(name, async () => {
+      const host = await loadPlugin(root);
+      host.files.clear();
+      for (const marker of markers) host.files.set(marker, "{}");
+      host.files.set(
+        "/.mayoi/settings.json",
+        JSON.stringify({
+          plugins: { oxc: { oxfmtPath: "/unrelated/tool" } },
+        }),
+      );
+      // Only the repository-boundary case should see a parent preference to reject.
+      if (!markers.includes("/.mayoi/settings.json"))
+        host.files.delete("/.mayoi/settings.json");
+      host.values.oxfmtPath = "/user/oxfmt";
+      await host.formatters.get("oxc.format")(documentFor(file));
+      assert.equal(host.calls[0][0], "/user/oxfmt");
+      assert.equal(host.calls[0][2].cwd, cwd);
+      assert.equal(
+        host.calls[0][1].at(-1),
+        file.replace(/^\/(ssh|wsl):[^/]+/, ""),
+      );
+    });
+  }
+});
+
+test("invalid project JSON and option types fail before running the formatter", async () => {
+  for (const text of [
+    "{",
+    JSON.stringify({ plugins: { oxc: { oxfmtArgs: "--bad" } } }),
+    JSON.stringify({ plugins: { oxc: { oxfmtPath: 1 } } }),
+    JSON.stringify({ plugins: { oxc: { oxfmtArgs: [1] } } }),
+  ]) {
+    const host = await loadPlugin(root);
+    host.files.set("/project/.mayoi/settings.json", text);
+    await assert.rejects(host.formatters.get("oxc.format")(documentFor()));
+    assert.equal(host.calls.length, 0);
+  }
+});
+
+test("Oxlint honors project overrides in separate windows with the same document ID", async () => {
+  const host = await loadPlugin(root, {
+    run: async () => ({
+      code: 1,
+      stdout: report("const unused=1;\n"),
+      stderr: "",
+    }),
+  });
+  host.files.clear();
+  host.values.lintEnabled = false;
+  host.files.set(
+    "/projects/prettier/.mayoi/settings.json",
+    JSON.stringify({
+      plugins: { oxc: { lintEnabled: false } },
+    }),
+  );
+  host.files.set(
+    "/projects/oxc/.mayoi/settings.json",
+    JSON.stringify({
+      plugins: {
+        oxc: {
+          lintEnabled: true,
+          oxlintPath: "./tools/oxlint",
+          oxlintArgs: ["--config", "lint rules.json"],
+        },
+      },
+    }),
+  );
+  const first = documentFor(
+    "/projects/prettier/src/file with spaces.ts",
+    "const unused=1;\n",
+  );
+  const second = documentFor(
+    "/projects/oxc/src/file with spaces.ts",
+    "const unused=1;\n",
+  );
+  second.ref.windowId = 2;
+  host.documents.set("1:1", first);
+  host.documents.set("2:1", second);
+  await Promise.all(
+    [first, second].map((document) => host.emit("editor.open", { document })),
+  );
+  assert.equal(host.calls.length, 1);
+  assert.equal(host.calls[0][0], "./tools/oxlint");
+  assert.deepEqual(Array.from(host.calls[0][1]), [
+    "--config",
+    "lint rules.json",
+    "--format",
+    "json",
+    second.path,
+  ]);
+  assert.equal(host.calls[0][2].cwd, "/projects/oxc");
+  assert.equal(host.diagnostics.has(first.path), false);
+  assert.equal(host.diagnostics.get(second.path).length, 1);
+
+  host.files.set("/projects/oxc/.mayoi/settings.json", "{}");
+  await host.changeSettings();
+  assert.equal(host.calls.length, 1);
+  assert.equal(host.diagnostics.size, 0);
+  host.values.lintEnabled = true;
+  await host.changeSettings();
+  assert.equal(host.calls.length, 2);
+  assert.equal(host.calls.at(-1)[2].cwd, "/projects/oxc");
+  assert.equal(host.diagnostics.has(first.path), false);
+});
+
+test("saving project settings invalidates only that project's pending lint and can re-enable it", async () => {
+  const pending = [];
+  const host = await loadPlugin(root, {
+    run: (...args) => new Promise((resolve) => pending.push({ args, resolve })),
+  });
+  host.files.clear();
+  for (const project of ["one", "one-other"]) {
+    host.files.set(
+      `/projects/${project}/.mayoi/settings.json`,
+      JSON.stringify({
+        plugins: { oxc: { lintEnabled: true } },
+      }),
+    );
+  }
+  const first = documentFor(
+    "/projects/one/src/file with spaces.ts",
+    "const unused=1;\n",
+  );
+  const second = documentFor(
+    "/projects/one-other/src/file with spaces.ts",
+    "const unused=1;\n",
+  );
+  second.ref.windowId = 2;
+  host.documents.set("1:1", first);
+  host.documents.set("2:1", second);
+  const initial = [first, second].map((document) =>
+    host.emit("editor.open", { document }),
+  );
+  while (pending.length < 2) await new Promise(setImmediate);
+  const config = documentFor(
+    "/projects/one/.mayoi/settings.json",
+    "{}",
+    "json",
+  );
+  host.files.set(
+    config.path,
+    JSON.stringify({ plugins: { oxc: { lintEnabled: false } } }),
+  );
+  await host.emit("editor.didSave", { document: config });
+  const result = { code: 1, stdout: report(await first.text()), stderr: "" };
+  for (const job of pending) job.resolve(result);
+  await Promise.all(initial);
+  assert.equal(host.diagnostics.has(first.path), false);
+  assert.equal(host.diagnostics.get(second.path).length, 1);
+  assert.equal(host.calls.length, 2);
+
+  host.files.set(
+    config.path,
+    JSON.stringify({ plugins: { oxc: { lintEnabled: true } } }),
+  );
+  const refresh = host.emit("editor.didSave", { document: config });
+  while (pending.length < 3) await new Promise(setImmediate);
+  assert.equal(pending[2].args[2].cwd, "/projects/one");
+  pending[2].resolve(result);
+  await refresh;
+  assert.equal(host.diagnostics.get(first.path).length, 1);
+  assert.equal(host.diagnostics.get(second.path).length, 1);
+  assert.deepEqual(host.errors, []);
+});
+
+test("valid project overrides replace invalid user defaults", async () => {
+  const host = await loadPlugin(root);
+  host.values.oxfmtPath = 1;
+  host.values.oxfmtArgs = "--invalid";
+  host.files.set(
+    "/project/.mayoi/settings.json",
+    JSON.stringify({
+      plugins: { oxc: { oxfmtPath: "project-tool", oxfmtArgs: [] } },
+    }),
+  );
+  await host.formatters.get("oxc.format")(documentFor());
+  assert.equal(host.calls[0][0], "project-tool");
+  assert.deepEqual(Array.from(host.calls[0][1]), [
+    "--stdin-filepath",
+    "/project/src/file with spaces.ts",
+  ]);
 });

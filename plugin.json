@@ -1,7 +1,7 @@
 {
   "name": "oxc",
   "displayName": "Oxc",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Oxfmt formatting and Oxlint diagnostics for frontend projects",
   "mayoi": ">=0.23.3",
   "main": "main.js",

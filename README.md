@@ -76,9 +76,8 @@ Project configuration is used with both project-local and global executables.
 Leave extra arguments empty to let the tool discover the project’s supported
 configuration files. Explicit arguments follow the tool’s own precedence rules.
 
-Each tool automatically uses the open project’s `node_modules/.bin` version
-first. If it is missing, the plugin runs the matching command on Mayoi’s PATH.
-To set an override, pass arguments, or disable linting, merge settings into
+Each tool prefers the document's project `node_modules/.bin` version, then
+the matching command on Mayoi’s PATH. To set defaults, merge settings into
 your **Mayoi user `settings.json`**:
 
 ```json
@@ -94,6 +93,32 @@ your **Mayoi user `settings.json`**:
   }
 }
 ```
+
+To override these options for one project, put the same `plugins.oxc` object
+in that project's `.mayoi/settings.json`. Project options override user
+settings; arrays replace the user arguments.
+
+For example, when both formatter plugins are installed, choose `oxc.format`
+in this project's `formatters` and enable its lint checks:
+
+```json
+{
+  "plugins": {
+    "oxc": {
+      "lintEnabled": true
+    }
+  }
+}
+```
+
+In a project using `prettier.format`, set `plugins.oxc.lintEnabled` to `false`.
+Choosing a formatter does not change linting. Saving `.mayoi/settings.json`
+in Mayoi refreshes that project's lint checks; edits made outside Mayoi apply
+when a source file is next opened or saved.
+
+Keep `.mayoi/settings.json` at the intended project root. Without it, the
+nearest `package.json` determines the project, or the repository root if there
+is no package. Standalone files use their own directory.
 
 Leave `oxfmtPath` and `oxlintPath` empty or omit them for automatic selection.
 An explicit path or command name takes priority and pins that tool. Paths may

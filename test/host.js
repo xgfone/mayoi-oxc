@@ -13,6 +13,12 @@ export async function loadPlugin(root, overrides = {}) {
       value.default,
     ]),
   );
+  const files = new Map([
+    ["/project/package.json", "{}"],
+    ["/project/node_modules/.bin/prettier", ""],
+    ["/project/node_modules/.bin/oxfmt", ""],
+    ["/project/node_modules/.bin/oxlint", ""],
+  ]);
   const formatters = new Map();
   const handlers = new Map();
   const documents = new Map();
@@ -36,10 +42,25 @@ export async function loadPlugin(root, overrides = {}) {
       },
     },
     workspace: {
-      root: async () => "/project",
-      stat: async () => ({ isDir: false }),
-      document: async (ref) => documents.get(ref.documentId) ?? null,
-      documents: async () => [...documents.values()],
+      root: async () => {
+        throw new Error("workspace.root() follows the front window");
+      },
+      stat: async (path) => (files.has(path) ? { isDir: false } : null),
+      readFile: async (path) => {
+        if (!files.has(path)) throw new Error(`Missing file: ${path}`);
+        return files.get(path);
+      },
+      document: async (ref) =>
+        [...documents.values()].find(
+          (document) =>
+            document.ref.windowId === ref.windowId &&
+            document.ref.documentId === ref.documentId,
+        ) ?? null,
+      documents: async (options) =>
+        [...documents.values()].filter(
+          (document) =>
+            !options?.windowId || document.ref.windowId === options.windowId,
+        ),
       ...overrides.workspace,
     },
     process: {
@@ -80,6 +101,7 @@ export async function loadPlugin(root, overrides = {}) {
   return {
     manifest,
     values,
+    files,
     formatters,
     documents,
     diagnostics,
